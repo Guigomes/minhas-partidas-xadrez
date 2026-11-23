@@ -3,7 +3,8 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { usePlayer, usePlayerGames, useTournaments } from '@/lib/hooks/use-tournaments';
+import { useMiguelTournamentScope, usePlayer, usePlayerGames, useScopedTournaments } from '@/lib/hooks/use-tournaments';
+import { player } from '@/lib/config/player';
 import { OUTCOME_CLASS, OUTCOME_LABEL, outcomeFor, wasPlayed } from '@/lib/tournament/results';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Select } from '@/components/ui/select';
@@ -44,9 +45,13 @@ type OpponentRecord = {
 export default function PlayerPage() {
   const params = useParams<{ key: string }>();
   const key = decodeURIComponent(params.key);
-  const { data: profile, isLoading: loadingProfile } = usePlayer(key);
-  const { data: games, isLoading: loadingGames } = usePlayerGames(key);
-  const { data: tournaments } = useTournaments();
+  const isMiguel = key === `cbx-${player.cbxId}`;
+  const { tournamentIds, games: miguelGames, isLoading: loadingScope, isError: scopeError } = useMiguelTournamentScope();
+  const { data: profile, isLoading: loadingProfile, isError: profileError } = usePlayer(key);
+  const { data: playerGames, isLoading: loadingGames, isError: gamesError } = usePlayerGames(isMiguel || loadingScope ? '' : key);
+  const games = useMemo(() => isMiguel ? miguelGames : playerGames?.filter((game) => tournamentIds.has(game.tnr)),
+    [isMiguel, miguelGames, playerGames, tournamentIds]);
+  const { data: tournaments } = useScopedTournaments(tournamentIds);
   const [openOpponents, setOpenOpponents] = useState<Set<string>>(new Set());
   const [opponentSort, setOpponentSort] = useState<OpponentSort>('games');
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -160,18 +165,22 @@ export default function PlayerPage() {
 
   const pgnCount = (games ?? []).filter((g) => g.pgn).length;
 
-  if (loadingProfile || loadingGames) return <PageSpinner />;
+  if (loadingScope || loadingProfile || loadingGames) return <PageSpinner />;
 
-  if (!profile && !games?.length) {
+  const inScope = games?.length || profile?.tournaments.some((tnr) => tournamentIds.has(tnr));
+  if (!inScope && (scopeError || profileError || gamesError)) {
+    return <p role="alert" className="container-app py-10">Não foi possível carregar o jogador. Atualize a página para tentar novamente.</p>;
+  }
+  if (!isMiguel && !inScope) {
     return (
       <div className="container-app py-10">
         <EmptyState
           icon="🔍"
           title="Jogador não encontrado"
-          description="Ele ainda não aparece em nenhum torneio importado."
+          description="Este jogador não aparece nos torneios do Miguel."
           action={
             <Link href="/jogadores" className="text-sm text-brand-600 underline">
-              Voltar para a busca
+              Ver adversários do Miguel
             </Link>
           }
         />
@@ -179,13 +188,14 @@ export default function PlayerPage() {
     );
   }
 
-  const name = profile?.name ?? games![0][games![0].white.key === key ? 'white' : 'black'].name;
+  const firstGame = games?.[0];
+  const name = profile?.name ?? (firstGame ? firstGame[firstGame.white.key === key ? 'white' : 'black'].name : player.fullName);
 
   return (
     <div className="container-app py-10 space-y-8">
       <div>
-        <Link href="/jogadores" className="text-sm text-gray-500 dark:text-gray-400 hover:underline">
-          ← Jogadores
+        <Link href={isMiguel ? '/' : '/jogadores'} className="text-sm text-gray-500 dark:text-gray-400 hover:underline">
+          {isMiguel ? '← Página inicial' : '← Adversários do Miguel'}
         </Link>
         <h1 className="font-display text-3xl text-brand-700 dark:text-brand-400 mt-2">
           {profile?.title && <span className="text-gold mr-2">{profile.title}</span>}
@@ -341,7 +351,7 @@ export default function PlayerPage() {
       )}
 
       {opponents.length > 0 && (
-        <section className="card p-4 sm:p-6">
+        <section id="adversarios" className="card p-4 sm:p-6 scroll-mt-20">
           <h2 className="font-display text-xl text-brand-700 dark:text-brand-400 mb-3">
             Adversários ({opponents.length})
           </h2>
@@ -429,6 +439,12 @@ export default function PlayerPage() {
               );
             })}
           </ul>
+        </section>
+      )}
+      {isMiguel && opponents.length === 0 && (
+        <section id="adversarios" className="card p-4 sm:p-6 scroll-mt-20">
+          <h2 className="font-display text-xl text-brand-700 dark:text-brand-400">Adversários</h2>
+          <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">Os confrontos aparecem quando há partidas de torneio registradas.</p>
         </section>
       )}
 

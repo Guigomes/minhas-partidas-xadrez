@@ -95,7 +95,7 @@ export function CampaignList({ matches }: { matches: Match[] }) {
         href="/torneios"
         className="inline-block text-sm font-semibold text-brand-700 dark:text-brand-300"
       >
-        Explorar torneios e jogadores →
+        Explorar torneios do Miguel →
       </Link>
     </div>
   );

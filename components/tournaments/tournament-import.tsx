@@ -20,8 +20,7 @@ type Fetched =
   | { url: string; status: 'ok'; tournament: ParsedTournament; saved: boolean; myMatches?: number }
   | { url: string; status: 'error'; message: string };
 
-// A base de torneios está migrando para o Xadrez BR (plano em fases): novas
-// importações de torneio completo ficam pausadas para não divergir do backup.
+// A base geral de torneios foi migrada para o Gambito.
 const IMPORT_FROZEN = true;
 
 export function TournamentImport() {
@@ -30,8 +29,7 @@ export function TournamentImport() {
       <div className="card p-6 sm:p-8 space-y-2">
         <h2 className="font-display text-xl text-brand-700 dark:text-brand-400">🏆 Importar torneio completo</h2>
         <p className="text-sm text-gray-600 dark:text-gray-300">
-          Pausado: a base de torneios e jogadores está sendo migrada para o Xadrez BR. Novos torneios passam a ser
-          importados por lá. A importação das partidas do Miguel, acima, continua funcionando.
+          A base geral de torneios e jogadores está no Gambito. Use a importação acima para registrar as partidas do Miguel.
         </p>
       </div>
     );

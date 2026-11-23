@@ -3,15 +3,15 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useTournament, useTournamentGames, useTournamentPlayers } from '@/lib/hooks/use-tournaments';
+import { useMiguelTournamentScope, useTournament, useTournamentGames, useTournamentPlayers } from '@/lib/hooks/use-tournaments';
 import { wasPlayed, outcomeFor, OUTCOME_LABEL, OUTCOME_CLASS } from '@/lib/tournament/results';
 import { player } from '@/lib/config/player';
-import { nameKey } from '@/lib/tournament/player-search';
 import { numberLabel } from '@/lib/tournament/campaigns';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PageSpinner } from '@/components/ui/spinner';
 import { GameViewerButton } from '@/components/tournaments/game-viewer';
+import { CampaignList } from '@/components/tournaments/campaign-list';
 import { cn } from '@/lib/utils/cn';
 import { formatDate } from '@/lib/utils/date';
 import type { TournamentGame } from '@/types/tournament';
@@ -55,9 +55,12 @@ const RESULT_TEXT: Record<TournamentGame['result'], string> = {
 export default function TournamentPage() {
   const params = useParams<{ tnr: string }>();
   const tnr = params.tnr;
-  const { data: tournament, isLoading } = useTournament(tnr);
-  const { data: games, isLoading: loadingGames, isError: gamesError } = useTournamentGames(tnr);
-  const { data: players, isLoading: loadingPlayers, isError: playersError } = useTournamentPlayers(tnr);
+  const scope = useMiguelTournamentScope();
+  const scopedTnr = scope.tournamentIds.has(tnr) ? tnr : '';
+  const personalCampaign = scope.personalCampaigns.get(tnr);
+  const { data: tournament, isLoading, isError: tournamentError } = useTournament(scopedTnr);
+  const { data: games, isLoading: loadingGames, isError: gamesError } = useTournamentGames(tournament ? scopedTnr : '');
+  const { data: players, isLoading: loadingPlayers, isError: playersError } = useTournamentPlayers(tournament ? scopedTnr : '');
   const [tab, setTab] = useState<Tab>('campaign');
   const [round, setRound] = useState<number | 'all'>('all');
   const [onlyPgn, setOnlyPgn] = useState(false);
@@ -99,21 +102,32 @@ export default function TournamentPage() {
   );
   const played = useMemo(() => (games ?? []).filter(wasPlayed).length, [games]);
   const me = (players ?? []).find((p) => p.cbx_id === player.cbxId)
-    ?? (players ?? []).find((p) => nameKey(p.name) === nameKey(player.fullName));
+    ?? (players ?? []).find((p) => scope.playerKeys.has(p.key));
   const myKey = me?.key ?? `cbx-${player.cbxId}`;
   const mine = (games ?? []).filter((g) => g.player_keys.includes(myKey)).sort((a, b) => a.round - b.round);
   const myPlayed = mine.filter(wasPlayed);
   const myPoints = myPlayed.reduce((sum, g) => sum + (outcomeFor(g, myKey) === 'win' ? 1 : outcomeFor(g, myKey) === 'draw' ? 0.5 : 0), 0);
 
-  if (isLoading || loadingGames || loadingPlayers) return <PageSpinner />;
-  if (gamesError || playersError) return <p role="alert" className="container-app py-10">Não foi possível carregar a campanha. Atualize a página para tentar novamente.</p>;
+  if (scope.isLoading || isLoading || loadingGames || loadingPlayers) return <PageSpinner />;
+  if ((!scopedTnr && scope.isError) || tournamentError || gamesError || playersError) {
+    return <p role="alert" className="container-app py-10">Não foi possível carregar a campanha. Atualize a página para tentar novamente.</p>;
+  }
+  if (!tournament && personalCampaign) {
+    return (
+      <div className="container-app py-10 space-y-6">
+        <Link href="/torneios" className="text-sm text-gray-500 dark:text-gray-400 hover:underline">← Torneios</Link>
+        <h1 className="font-display text-2xl sm:text-3xl text-brand-700 dark:text-brand-400">{personalCampaign.name}</h1>
+        <CampaignList matches={personalCampaign.matches} />
+      </div>
+    );
+  }
   if (!tournament) {
     return (
       <div className="container-app py-10">
         <EmptyState
           icon="🏆"
           title="Torneio não encontrado"
-          description="Ele não foi importado."
+          description="Este torneio não está no histórico do Miguel."
           action={
             <Link href="/torneios" className="text-sm text-brand-600 underline">
               Voltar aos torneios
@@ -209,7 +223,8 @@ export default function TournamentPage() {
               const result = outcomeFor(g, myKey);
               return <li key={g.id} className="grid grid-cols-[auto_1fr_auto] items-center gap-3 py-4 text-sm"><span className="text-gray-500">R{g.round}</span><div><Link className="font-medium hover:underline" href={`/jogadores/${opponent.key}`}>{opponent.name}</Link><p className="text-xs text-gray-500 dark:text-gray-400">{white ? 'Brancas' : 'Pretas'}{opponent.rating ? ` · Rating informado: ${opponent.rating}` : ''}</p></div><div className="flex items-center gap-3">{g.pgn && <GameViewerButton game={g} orientation={white ? 'white' : 'black'} />}<span className={cn('font-semibold', OUTCOME_CLASS[result])}>{OUTCOME_LABEL[result]}</span></div></li>;
             })}</ol>
-          </> : <p className="mt-4 text-gray-500">Não há partidas do Miguel identificadas neste torneio. Explore os jogadores e as demais partidas nas abas acima.</p>}
+          </> : personalCampaign ? <CampaignList matches={personalCampaign.matches} />
+            : <p className="mt-4 text-gray-500">O Miguel consta na lista de inscritos. As partidas dele ainda não estão registradas.</p>}
         </section>
       ) : tab === 'ranking' ? (
         <div className="card p-4 sm:p-6 overflow-x-auto">

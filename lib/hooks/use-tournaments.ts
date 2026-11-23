@@ -1,15 +1,15 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMemo } from 'react';
 import {
   arrayRemove,
   arrayUnion,
   collection,
   doc,
-  getCountFromServer,
+  documentId,
   getDoc,
   getDocs,
-  limit,
   query,
   serverTimestamp,
   where,
@@ -18,7 +18,9 @@ import {
 import { db } from '@/lib/firebase/client';
 import { player as me } from '@/lib/config/player';
 import { myMatchesFrom } from '@/lib/tournament/my-matches';
-import { queryTerms, searchTokens } from '@/lib/tournament/player-search';
+import { campaigns } from '@/lib/tournament/campaigns';
+import { nameKey, nameWords, searchTokens } from '@/lib/tournament/player-search';
+import { useMatches } from './use-matches';
 import type { ParsedTournament, PlayerProfile, Tournament, TournamentGame } from '@/types/tournament';
 
 const TOURNAMENTS = 'tournaments';
@@ -203,30 +205,6 @@ function toProfile(data: Record<string, unknown>): PlayerProfile {
   };
 }
 
-const SEARCH_LIMIT = 50;
-
-// Busca por nome (qualquer parte, a partir de 3 letras por palavra) ou por
-// ID CBX / FIDE. O Firestore só permite um array-contains por consulta: usa
-// o termo mais longo (o mais seletivo) e filtra os demais no cliente.
-export function useSearchPlayers(input: string) {
-  const terms = queryTerms(input);
-  return useQuery({
-    queryKey: ['players', 'search', terms.join(' ')],
-    enabled: terms.length > 0,
-    queryFn: async (): Promise<PlayerProfile[]> => {
-      const main = [...terms].sort((a, b) => b.length - a.length)[0];
-      const snapshot = await getDocs(
-        query(collection(db, PLAYERS), where('search_tokens', 'array-contains', main), limit(SEARCH_LIMIT))
-      );
-      return snapshot.docs
-        .map((d) => d.data())
-        .filter((data) => terms.every((t) => (data.search_tokens as string[]).includes(t)))
-        .map(toProfile)
-        .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-    },
-  });
-}
-
 export function usePlayer(key: string) {
   return useQuery({
     queryKey: ['players', 'profile', key],
@@ -238,17 +216,24 @@ export function usePlayer(key: string) {
   });
 }
 
-export function usePlayerGames(key: string) {
+export function usePlayerGames(key: string, aliasKeys: readonly string[] = []) {
   return useQuery({
-    queryKey: ['players', 'games', key],
+    queryKey: ['players', 'games', key, aliasKeys],
     enabled: !!key,
     queryFn: async (): Promise<TournamentGame[]> => {
-      const snapshot = await getDocs(
-        query(collection(db, GAMES), where('player_keys', 'array-contains', key))
-      );
-      return snapshot.docs
-        .map((d) => d.data() as TournamentGame)
-        .sort((a, b) => b.date.localeCompare(a.date) || b.tnr.localeCompare(a.tnr) || a.round - b.round);
+      const snapshots = await Promise.all([key, ...aliasKeys].map((playerKey) => getDocs(
+        query(collection(db, GAMES), where('player_keys', 'array-contains', playerKey))
+      )));
+      const games = new Map<string, TournamentGame>();
+      for (const snapshot of snapshots) {
+        for (const doc of snapshot.docs) {
+          const game = doc.data() as TournamentGame;
+          const white = aliasKeys.includes(game.white.key) ? { ...game.white, key } : game.white;
+          const black = aliasKeys.includes(game.black.key) ? { ...game.black, key } : game.black;
+          games.set(game.id, { ...game, white, black, player_keys: [white.key, black.key] });
+        }
+      }
+      return [...games.values()].sort((a, b) => b.date.localeCompare(a.date) || b.tnr.localeCompare(a.tnr) || a.round - b.round);
     },
   });
 }
@@ -289,17 +274,67 @@ export function useTournamentPlayers(tnr: string) {
   });
 }
 
-// Contagens agregadas do Firestore (não baixam os documentos).
-export function useBaseCounts() {
-  return useQuery({
-    queryKey: ['base-counts'],
-    staleTime: 5 * 60 * 1000,
+// Os documentos de jogador também registram inscrições sem partidas publicadas.
+// Torneios antigos sem CBX podem ter usado o nome ou o ID FIDE como chave.
+export function useMiguelTournamentScope() {
+  const playerKey = `cbx-${me.cbxId}`;
+  const matchesQuery = useMatches();
+  const { data: matches, isLoading: loadingMatches, isError: matchesError } = matchesQuery;
+  const { data: profile, isLoading: loadingProfile, isError: profileError } = usePlayer(playerKey);
+  const fullName = nameKey(me.fullName);
+  const { data: aliases, isLoading: loadingAliases, isError: aliasesError } = useQuery({
+    queryKey: ['players', 'miguel-aliases', fullName],
     queryFn: async () => {
-      const [players, pgnGames] = await Promise.all([
-        getCountFromServer(collection(db, PLAYERS)),
-        getCountFromServer(query(collection(db, GAMES), where('pgn', '>', ''))),
-      ]);
-      return { players: players.data().count, pgnGames: pgnGames.data().count };
+      const token = nameWords(me.fullName).sort((a, b) => b.length - a.length)[0];
+      const snapshot = await getDocs(query(collection(db, PLAYERS), where('search_tokens', 'array-contains', token)));
+      return snapshot.docs.map((d) => toProfile(d.data())).filter((p) =>
+        !p.cbx_id && !p.key.startsWith('cbx-') && nameKey(p.name) === fullName
+      );
+    },
+  });
+
+  const matchingAliases = useMemo(() => (aliases ?? []).filter((alias) =>
+    !profile?.fide_id || !alias.fide_id || alias.fide_id === profile.fide_id
+  ), [aliases, profile]);
+  const aliasKeys = matchingAliases.map((alias) => alias.key).sort();
+  const { data: games, isLoading: loadingGames, isError: gamesError } = usePlayerGames(
+    loadingProfile || loadingAliases ? '' : playerKey, aliasKeys
+  );
+
+  const personalCampaigns = useMemo(() => new Map(
+    campaigns(matches ?? []).flatMap((campaign) => campaign.tnr ? [[campaign.tnr, campaign] as const] : [])
+  ), [matches]);
+  const tournamentIds = useMemo(() => {
+    const ids = new Set(personalCampaigns.keys());
+    for (const tnr of profile?.tournaments ?? []) ids.add(tnr);
+    for (const game of games ?? []) ids.add(game.tnr);
+    for (const alias of matchingAliases) for (const tnr of alias.tournaments) ids.add(tnr);
+    return ids;
+  }, [personalCampaigns, profile, games, matchingAliases]);
+
+  return {
+    personalCampaigns,
+    tournamentIds,
+    playerKeys: new Set([playerKey, ...aliasKeys]),
+    matchesQuery,
+    games,
+    isLoading: loadingMatches || loadingProfile || loadingGames || loadingAliases,
+    isError: matchesError || profileError || gamesError || aliasesError,
+  };
+}
+
+export function useScopedTournaments(tournamentIds: ReadonlySet<string>) {
+  const ids = [...tournamentIds].sort();
+  return useQuery({
+    queryKey: ['tournaments', 'scoped', ids],
+    enabled: ids.length > 0,
+    queryFn: async (): Promise<Tournament[]> => {
+      const batches = [];
+      for (let start = 0; start < ids.length; start += 30) {
+        batches.push(getDocs(query(collection(db, TOURNAMENTS), where(documentId(), 'in', ids.slice(start, start + 30)))));
+      }
+      const snapshots = await Promise.all(batches);
+      return snapshots.flatMap((snapshot) => snapshot.docs.map((d) => d.data() as Tournament));
     },
   });
 }

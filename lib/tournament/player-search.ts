@@ -37,11 +37,6 @@ export function searchTokens(name: string, ids: (string | null)[]): string[] {
   return [...tokens];
 }
 
-// Termos da busca: palavras do texto digitado (ou um ID numérico).
-export function queryTerms(input: string): string[] {
-  return nameWords(input).filter((w) => w.length >= MIN_PREFIX || /^\d+$/.test(w));
-}
-
 export function playerKey(p: { cbx_id: string | null; fide_id: string | null; name: string }): string {
   if (p.cbx_id) return `cbx-${p.cbx_id}`;
   if (p.fide_id) return `fide-${p.fide_id}`;

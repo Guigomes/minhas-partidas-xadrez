@@ -2,17 +2,17 @@
 
 ## Painel de evolução do Miguel
 
-A página inicial abre nos torneios, com destaque para a campanha mais recente,
+A página inicial acompanha os torneios do Miguel, com destaque para a campanha mais recente,
 filtros globais de período/modalidade, aproveitamento em pontos (vitória = 1;
 empate = ½), comparação por modalidade e cor e evolução por torneio. As campanhas
 agrupam as partidas pelo ID Chess-Results e ordenam as rodadas numericamente.
 Partidas de torneio sem identificador ficam avulsas para evitar agrupamentos incorretos.
-Online e outras partidas ficam em contextos separados; a busca na lista online
-afeta somente a lista, conforme indicado na interface.
+Administradores também podem consultar os contextos de partidas online e avulsas.
 
-A lista de torneios prioriza as participações identificadas do Miguel e permite
-explorar todos os eventos. Cada torneio abre na campanha dele, com acesso aos
-adversários e a uma tabela de pontos, sem atribuir colocações não oficiais.
+A lista reúne os torneios com participação identificada do Miguel por partidas
+pessoais, emparceiramentos ou inscrição. Cada torneio abre na campanha dele,
+com acesso aos adversários e à tabela de pontos quando há dados completos.
+A base geral de torneios e jogadores foi migrada para o Gambito.
 
 **Limites dos dados:** pontos e destaques consideram as partidas registradas, que
 podem não representar todas as rodadas. A tabela do torneio inclui W.O., mas a
@@ -51,7 +51,7 @@ Baseado na mesma stack e estrutura do projeto [`confirmar-presenca-miguel-front`
 - Filtros na lista de partidas: por tipo (Torneio / Lichess / Chess.com / Manual), por origem (de onde a partida foi importada), por período (data inicial/final) e busca por nome do adversário
 - Gráficos de estatísticas: resultados (parte-todo), desempenho por cor e evolução da taxa de aproveitamento ao longo dos meses, com tooltip ao passar o mouse e tabela alternativa
 - Tabuleiro navegável para revisar o PGN lance a lance
-- **Jogadores** (`/jogadores`): busca de qualquer jogador dos torneios completos importados, por nome ou ID CBX / FIDE; a ficha do jogador mostra estatísticas, confronto direto com cada adversário e as partidas por torneio
+- **Adversários** (`/jogadores`): abre os confrontos do Miguel. Os perfis acessados nos torneios mostram estatísticas e partidas dentro desse histórico.
 - Modo escuro / claro
 
 ### Administrativas
@@ -59,7 +59,6 @@ Baseado na mesma stack e estrutura do projeto [`confirmar-presenca-miguel-front`
 - Registro de novas partidas (formulário)
 - **Importação automática** do Lichess e do Chess.com (por nome de usuário), de um ou mais torneios do Chess-Results (por URL, com resolução automática do jogador pelo nome quando a URL não traz o `snr`), ou de **todos os torneios de um jogador pelo ID da CBX** (cruza automaticamente com o chess-results) — com prévia e sem duplicar o que já foi importado
 - Edição e remoção de partidas na lista
-- **Importação de torneio completo** do Chess-Results (por URL): todos os jogadores e todas as partidas de todas as rodadas, com o ID CBX de cada jogador como chave — ver [Torneios completos](#torneios-completos-chess-results)
 
 ---
 
@@ -110,7 +109,7 @@ NEXT_PUBLIC_APP_URL=http://localhost:3000
 
 ### 6. Editar os dados exibidos no site
 
-Edite `lib/config/player.ts` com o seu nome e o título do site. Preencha `cbxId` para mostrar o atalho "Adversários de ..." na página `/jogadores`.
+Edite `lib/config/player.ts` para configurar o nome, o ID CBX do jogador e o título do site.
 
 ### 7. Rodar em desenvolvimento
 
@@ -204,7 +203,7 @@ minhas-partidas-xadrez/
 
 ## Torneios completos (Chess-Results)
 
-Além das partidas pessoais (`matches`), o painel importa um torneio **inteiro** — quem jogou contra quem, em que rodada, com que cor e quem venceu — para pesquisar antigos adversários de qualquer jogador.
+Os dados de torneios completos importados anteriormente dão contexto às campanhas do Miguel, incluindo adversários, emparceiramentos e lances disponíveis. A importação completa está desativada no painel. As novas participações podem ser registradas pela importação de partidas pessoais.
 
 | Coleção Firestore | ID do documento | Descrição |
 |---|---|---|
@@ -214,11 +213,11 @@ Além das partidas pessoais (`matches`), o painel importa um torneio **inteiro**
 
 **Chave do jogador**: `cbx-{ID CBX}` quando o torneio publica a coluna "ID" na lista de jogadores (torneios com rating CBX publicam); senão `fide-{FIDE ID}`; senão `nome-{palavras do nome em ordem alfabética}`. Só a chave por ID CBX/FIDE liga com segurança o mesmo jogador entre torneios diferentes.
 
-**Como importa** (`lib/import/chessresults-tournament.ts`, rota `app/api/tournament/route.ts`): duas páginas por torneio —
+**Como o importador legado foi implementado** (`lib/import/chessresults-tournament.ts`, rota `app/api/tournament/route.ts`): duas páginas por torneio —
 - `art=0` (ranking inicial): Nº inicial, nome, título, ID (CBX), ID FIDE, federação, rating, clube;
 - `art=5` (tabela cruzada pelo ranking inicial): por rodada, células como `57b1` (pretas contra o Nº 57, venceu), `12w½`, `8b+` / `8w-` (W.O.) e `-1` / `-0` (bye / não emparceirado — não viram partida). Cada partida aparece na linha dos dois jogadores e é deduplicada.
 
-A gravação é feita pelo cliente depois da prévia, em lotes (`writeBatch`). Os IDs são determinísticos, então importar de novo o mesmo torneio atualiza em vez de duplicar. Remover um torneio apaga as partidas dele e tira o `tnr` da lista de cada jogador (os documentos de jogador ficam).
+O importador legado gravava os dados pelo cliente em lotes (`writeBatch`). Os IDs determinísticos permitiam atualizar torneios existentes. O recorte atual é aplicado nas telas e não remove registros históricos do Firestore.
 
 **Limitações**:
 - Torneios com mais de 2 semanas escondem a data de início no chess-results (só aparece depois de um *postback*); a prévia usa a data da última atualização e pede para conferir.
