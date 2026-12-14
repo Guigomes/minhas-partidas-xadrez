@@ -26,7 +26,7 @@ const BATCH_SIZE = 450;
 function deriveType(data: { type?: MatchType; source?: MatchSource }): MatchType {
   if (data.type) return data.type;
   if (data.source === 'lichess' || data.source === 'chesscom') return data.source;
-  if (data.source === 'chessresults') return 'tournament';
+  if (data.source === 'chessresults' || data.source === 'gambito') return 'tournament';
   return 'manual';
 }
 

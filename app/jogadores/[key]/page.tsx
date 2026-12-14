@@ -13,7 +13,7 @@ import { GameViewerButton } from '@/components/tournaments/game-viewer';
 import { cn } from '@/lib/utils/cn';
 import { formatDate } from '@/lib/utils/date';
 import type { TournamentGame } from '@/types/tournament';
-import { numberLabel } from '@/lib/tournament/campaigns';
+import { numberLabel, tournamentReference } from '@/lib/tournament/campaigns';
 
 type Detail = 'tournaments' | 'win' | 'draw' | 'loss' | 'pgn';
 
@@ -454,7 +454,7 @@ export default function PlayerPage() {
           <div key={tnr} className="card p-4 sm:p-6">
             <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
               <a
-                href={`https://chess-results.com/tnr${tnr}.aspx?lan=10`}
+                href={tournamentReference(tnr).url}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="font-medium text-gray-900 dark:text-gray-100 hover:underline"

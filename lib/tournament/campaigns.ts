@@ -20,6 +20,20 @@ export function roundOf(m: Match) {
       0
   );
 }
+
+export function tournamentIdOf(m: Pick<Match, 'source' | 'source_id'>) {
+  if (m.source === 'chessresults') return m.source_id?.match(/^(\d+)-/)?.[1] ?? null;
+  if (m.source === 'gambito') return m.source_id?.match(/^(gambito-[a-z0-9-]+)-\d+-r\d+$/)?.[1] ?? null;
+  return null;
+}
+
+export function tournamentReference(tnr: string) {
+  const slug = tnr.match(/^gambito-([a-z0-9-]+)$/)?.[1];
+  return slug
+    ? { label: 'Gambito', url: `https://www.gambitotorneios.com.br/torneios/${slug}` }
+    : { label: 'Chess-Results', url: `https://chess-results.com/tnr${tnr}.aspx?lan=10` };
+}
+
 export function campaigns(matches: Match[]) {
   const groups = new Map<
     string,
@@ -32,10 +46,7 @@ export function campaigns(matches: Match[]) {
     }
   >();
   for (const m of matches.filter((m) => m.type === 'tournament')) {
-    const tnr =
-      m.source === 'chessresults'
-        ? (m.source_id?.match(/^(\d+)-/)?.[1] ?? null)
-        : null;
+    const tnr = tournamentIdOf(m);
     const id = tnr ?? `match-${m.id}`;
     const group = groups.get(id) ?? {
       id,

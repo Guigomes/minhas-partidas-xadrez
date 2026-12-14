@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { Match } from '@/types/match';
-import { campaigns, numberLabel, roundOf } from '@/lib/tournament/campaigns';
+import { campaigns, numberLabel, roundOf, tournamentReference } from '@/lib/tournament/campaigns';
 import { formatDate } from '@/lib/utils/date';
 import { PgnDisclosure } from '@/components/matches/match-table';
 
@@ -15,7 +15,9 @@ export function CampaignList({ matches }: { matches: Match[] }) {
     );
   return (
     <div className="space-y-4">
-      {groups.map((g) => (
+      {groups.map((g) => {
+        const reference = g.tnr ? tournamentReference(g.tnr) : null;
+        return (
         <details key={g.id} className="card group">
           <summary className="cursor-pointer p-5 marker:text-brand-600">
             <span className="ml-2 font-semibold">{g.name}</span>
@@ -78,19 +80,20 @@ export function CampaignList({ matches }: { matches: Match[] }) {
                 </li>
               ))}
             </ol>
-            {g.tnr && (
+            {reference && (
               <a
                 className="mt-3 inline-block text-sm text-brand-700 underline dark:text-brand-300"
-                href={`https://chess-results.com/tnr${g.tnr}.aspx?lan=10`}
+                href={reference.url}
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Resultado oficial no Chess-Results ↗
+                Resultado oficial no {reference.label} ↗
               </a>
             )}
           </div>
         </details>
-      ))}
+        );
+      })}
       <Link
         href="/torneios"
         className="inline-block text-sm font-semibold text-brand-700 dark:text-brand-300"

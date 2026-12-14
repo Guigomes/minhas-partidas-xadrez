@@ -1,6 +1,6 @@
 export type MatchResult = 'win' | 'loss' | 'draw';
 export type MatchColor = 'white' | 'black';
-export type MatchSource = 'manual' | 'lichess' | 'chesscom' | 'chessresults';
+export type MatchSource = 'manual' | 'lichess' | 'chesscom' | 'chessresults' | 'gambito';
 
 // Categoria da partida, escolhida pelo usuário / derivada da origem.
 // Usada para filtrar a lista.
@@ -39,7 +39,7 @@ export type MatchFormValues = {
 // Partida normalizada vinda de um provedor externo (Lichess / Chess.com),
 // pronta para virar um Match. Gerada pela rota /api/import.
 export type ImportedGame = {
-  source: Exclude<MatchSource, 'manual'>;
+  source: Exclude<MatchSource, 'manual' | 'gambito'>;
   source_id: string;
   date: string;
   opponent: string;
@@ -56,4 +56,4 @@ export type ImportedGame = {
 // esse caminho continuam com source: 'chessresults') — é só mais um jeito
 // de descobrir quais partidas importar, buscando os torneios do jogador na
 // CBX e cruzando com o chess-results.
-export type ImportProvider = Exclude<MatchSource, 'manual'> | 'cbx';
+export type ImportProvider = ImportedGame['source'] | 'cbx';

@@ -17,7 +17,7 @@ export function ChessInsights({
   playerKey: string;
 }) {
   const sourceIds = new Set(
-    matches.filter((m) => m.source === 'chessresults').map((m) => m.source_id)
+    matches.filter((m) => m.source === 'chessresults' || m.source === 'gambito').map((m) => m.source_id)
   );
   const selected = games.filter((g) => {
     const side = g.white.key === playerKey ? g.white : g.black;

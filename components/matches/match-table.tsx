@@ -68,9 +68,10 @@ const SOURCE_LABEL: Record<MatchSource, string> = {
   lichess: 'Lichess',
   chesscom: 'Chess.com',
   chessresults: 'Chess-Results',
+  gambito: 'Gambito',
 };
 
-const SOURCE_ORDER: MatchSource[] = ['lichess', 'chesscom', 'chessresults', 'manual'];
+const SOURCE_ORDER: MatchSource[] = ['lichess', 'chesscom', 'chessresults', 'gambito', 'manual'];
 
 function FilterChip({
   active,
